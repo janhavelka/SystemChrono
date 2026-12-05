@@ -161,7 +161,7 @@ python scripts/generate_version.py sync    # rewrite generated files after a ver
 python scripts/generate_version.py check   # read-only; exits 1 if anything is out of date
 ```
 
-`Version.h` is tracked and deterministic (no timestamp, no Git data), so builds do not modify the working tree and ESP-IDF consumers get a valid header. PlatformIO builds run the same script as a pre-script: it syncs only when files differ and injects build date, time, Git commit and dirty state as compile definitions (`SYSTEMCHRONO_BUILD_DATE`, `SYSTEMCHRONO_BUILD_TIME`, `SYSTEMCHRONO_BUILD_TIMESTAMP`, `SYSTEMCHRONO_GIT_COMMIT`, `SYSTEMCHRONO_GIT_STATUS`). Without them (for example in ESP-IDF) the build constants use `__DATE__`/`__TIME__` and `"unknown"`. CI runs `check`.
+`Version.h` is tracked and deterministic (no timestamp, no Git data), so builds do not modify the working tree and ESP-IDF consumers get a valid header. PlatformIO builds run the same script as `pre:` and `post:` extra scripts: the `pre:` run syncs only when files differ, and the `post:` run injects build date, time, Git commit and dirty state as compile definitions (`SYSTEMCHRONO_BUILD_DATE`, `SYSTEMCHRONO_BUILD_TIME`, `SYSTEMCHRONO_BUILD_TIMESTAMP`, `SYSTEMCHRONO_GIT_COMMIT`, `SYSTEMCHRONO_GIT_STATUS`) into project sources only, so repeat builds reuse the compiled framework. Without them (for example in ESP-IDF) the build constants use `__DATE__`/`__TIME__` and `"unknown"`. CI runs `check`.
 
 ```cpp
 #include "SystemChrono/Version.h"

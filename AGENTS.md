@@ -373,7 +373,7 @@ git push origin main --tags
 
 **Single source of truth:** [library.json](library.json)
 
-**Generation:** `python scripts/generate_version.py sync` writes `include/SystemChrono/Version.h`, `idf_component.yml` and the `Doxyfile` `PROJECT_NUMBER` from `library.json` deterministically (no timestamp, no Git data). `python scripts/generate_version.py check` is read-only and exits 1 on drift; CI runs it. `bump patch|minor|major` and `set X.Y.Z` update `library.json` and then sync. The PlatformIO pre-script syncs only when files differ and injects `SYSTEMCHRONO_BUILD_*` / `SYSTEMCHRONO_GIT_*` compile definitions, so builds never dirty tracked files.
+**Generation:** `python scripts/generate_version.py sync` writes `include/SystemChrono/Version.h`, `idf_component.yml` and the `Doxyfile` `PROJECT_NUMBER` from `library.json` deterministically (no timestamp, no Git data). `python scripts/generate_version.py check` is read-only and exits 1 on drift; CI runs it. `bump patch|minor|major` and `set X.Y.Z` update `library.json` and then sync. The PlatformIO `pre:` run syncs only when files differ, so builds never dirty tracked files; the `post:` run adds the `SYSTEMCHRONO_BUILD_*` / `SYSTEMCHRONO_GIT_*` compile definitions to project sources only, so the framework is not recompiled for new metadata.
 
 **Generated constants:**
 - `VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH` (uint16_t)

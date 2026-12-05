@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BUILD_DATE`, `BUILD_TIME`, `BUILD_TIMESTAMP`, `GIT_COMMIT`, `GIT_STATUS` and
   `VERSION_FULL` remain available; without the definitions they fall back to
   `__DATE__`/`__TIME__` and `"unknown"`. CI runs `generate_version.py check`.
+- Stop recompiling the Arduino framework on every PlatformIO build:
+  `generate_version.py` also runs as a `post:` script and adds the build time
+  and commit to project sources only. Without the `post:` entry it warns and
+  keeps the old global defines.
 
 ### Added
 - CI now builds both Arduino and native ESP-IDF examples for ESP32-S2/S3,
