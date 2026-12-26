@@ -146,11 +146,27 @@ void printUptime() {
 
 ### Elapsed Timer Classes
 
-All three classes (`ElapsedMicros64`, `ElapsedMillis64`, `ElapsedSeconds64`) support:
+All three classes (`ElapsedMicros64`, `ElapsedMillis64`, `ElapsedSeconds64`)
+convert implicitly to `int64_t`. Assign zero to reset a timer. Use `+=` and
+`-=` to adjust it in place, or `+` and `-` to make a copy that keeps running
+from the adjusted baseline.
 
-- Implicit conversion to `int64_t` (returns elapsed time)
-- Assignment `= 0` to reset
-- Arithmetic operators `+=`, `-=`, `+`, `-`
+```cpp
+#include "SystemChrono/SystemChrono.h"
+
+SystemChrono::ElapsedMillis64 timer(2);
+auto ahead = timer + 1;   // ElapsedMillis64, one millisecond ahead
+auto behind = timer - 1;  // ElapsedMillis64, one millisecond behind
+```
+
+Use ordinary integer literals, `int32_t`, `uint32_t` or `int64_t` offsets.
+The adjustment shifts the stored microsecond baseline before conversion to
+whole units. Milliseconds and seconds truncate toward zero, including negative
+fractions. For example, at age 500 µs a millisecond timer reads 0. Subtracting
+1 ms changes the difference to −500 µs, which also reads 0. At age 1,000 µs
+the original reads 1 and the adjusted copy reads 0. Likewise, a timer set to
+−1 ms reads 0 after just 1 µs. For a deadline, compare elapsed time from zero
+with the required positive interval.
 
 ## Versioning
 
@@ -202,12 +218,24 @@ and fixed C buffers directly. It intentionally does not use Arduino
 compatibility facades. Its command set mirrors the Arduino CLI commands listed
 by `help`.
 
+### Host regression tests
+
+Run `python scripts/run_host_tests.py` from the repository root with Python 3
+and `g++` available. The runner compiles the library with controlled clocks
+for generic Arduino, Arduino AVR, ESP32 Arduino and native ESP-IDF in GNU C++11
+and strict C++17. It checks rollover, interrupt state, arithmetic, signed
+rounding and formatting without a board.
+
 ## Threading & Timing Model
 
-- **Single-threaded:** All functions safe to call from main loop
-- **Non-blocking:** No delays or waits
-- **ISR safety (ESP32/ESP-IDF):** `micros64()` uses `esp_timer_get_time()` which is ISR-safe
-- **ISR safety (generic Arduino):** Uses `noInterrupts()`/`interrupts()` briefly for wrap tracking
+- Clock reads are bounded and non-blocking. The library creates no tasks.
+- ESP32 Arduino and ESP-IDF read the thread-safe, ISR-safe
+  `esp_timer_get_time()` directly.
+- Other Arduino cores share one wrap tracker. Follow the access rules in
+  **Other Arduino Platforms** below for every API
+  that samples time, including elapsed timers, `Stopwatch` and `formatNowTo()`.
+- Serialize access to individual timer and stopwatch objects if any caller
+  modifies them. Clock protection alone cannot protect object state.
 
 ## Resource Ownership
 
@@ -237,7 +265,20 @@ Pure ESP-IDF callers use `formatTimeTo()` and `formatNowTo()` with
 caller-provided buffers; Arduino `String` helpers are not part of the IDF API.
 
 ### Other Arduino Platforms
-Extends 32-bit `micros()` to 64-bit via wrap tracking. Requires periodic calls (at least once per ~70 minutes) to detect rollovers. Uses interrupt-disable briefly when reading.
+
+SystemChrono extends the low 32 bits of `micros()` by counting observed wraps.
+Take the first sample before the first wrap and keep successive samples
+strictly less than 2^32 µs (about 71.6 minutes) apart. A complete wrap
+between samples cannot be recovered.
+
+- **Arduino AVR** uses avr-libc's `ATOMIC_BLOCK(ATOMIC_RESTORESTATE)` around
+  the sample and wrap update. It restores the incoming interrupt state even
+  inside a caller's critical section.
+- **Other generic Arduino cores** no longer disable and re-enable interrupts
+  around the tracker. Use one execution context or serialize **all** clock
+  readers together. This includes separate timer instances and calls from
+  interrupts or other cores. The core's own `micros()` must preserve the
+  interrupt mask. Check the core's ISR restrictions before calling from an ISR.
 
 ## Project Structure
 

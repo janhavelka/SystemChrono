@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Timer addition and subtraction with integer literals now return adjusted
+  timer copies without ambiguous overloads in strict C++.
+- Arduino AVR clock reads restore the incoming interrupt state. Other generic
+  Arduino builds leave the mask untouched and require callers to serialize
+  access to the shared wrap tracker.
+
 ### Changed
+- Clarified how millisecond and second timers truncate signed fractions after
+  adjustments. The rounding behavior is unchanged.
 - `scripts/generate_version.py` now has `sync`, read-only `check` and
   `bump`/`set` commands. `Version.h`, `idf_component.yml` and the Doxygen
   `PROJECT_NUMBER` are generated deterministically from `library.json`; the
@@ -22,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps the old global defines.
 
 ### Added
+- Host regression tests for timer arithmetic, signed rounding, clock selection,
+  interrupt handling and rollover in GNU C++11 and strict C++17, also run in CI.
 - [Audit review](docs/audit-review-2026-12-26.md) covering the three timer
   findings and the [ESP-IDF readiness findings](docs/IDF_PORT_IMPLEMENTATION.md#audit-resolution),
   with an [implementation prompt](docs/prompts/01-fix-timer-audit-findings.md) for the timer corrections.

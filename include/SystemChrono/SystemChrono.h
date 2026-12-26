@@ -34,11 +34,15 @@ namespace SystemChrono {
  * @brief Get current time in microseconds (64-bit).
  * @return Monotonic microseconds since boot.
  *
- * @note On ESP32/ESP-IDF, uses `esp_timer_get_time()` for true 64-bit precision.
- * @note On other Arduino platforms, extends 32-bit `micros()` via wrap tracking.
- *       Call at least once per 32-bit micros() wrap period on those platforms.
- * @note Thread-safe on ESP32/ESP-IDF. On other Arduino platforms, uses
- *       interrupt-disable briefly.
+ * @note ESP32 Arduino and ESP-IDF use the thread-safe `esp_timer_get_time()`.
+ * @note On other Arduino cores, sample before the first `micros()` wrap and
+ *       keep successive samples strictly less than 2^32 microseconds apart.
+ *       Arduino AVR protects the sample and wrap update while preserving the
+ *       caller's interrupt state.
+ * @note On remaining Arduino cores the tracker leaves interrupts untouched.
+ *       Use one context or serialize all clock readers together, including
+ *       elapsed timers and Stopwatch. The core's `micros()` must preserve the
+ *       caller's mask. ISR use depends on the core and caller synchronization.
  */
 int64_t micros64();
 
@@ -226,6 +230,31 @@ class Stopwatch {
 // Elapsed Timer Classes
 // ===========================================================================
 
+namespace detail {
+
+// Arduino AVR lacks <type_traits>. Match fundamental integer types once,
+// regardless of typedefs. Unsigned offsets need a spare bit for the sign.
+template <bool Fits>
+struct EnableOffset {};
+template <>
+struct EnableOffset<true> {
+  using Type = int;
+};
+
+template <typename Integer>
+struct TimerOffset;
+template <> struct TimerOffset<signed char> : EnableOffset<true> {};
+template <> struct TimerOffset<unsigned char> : EnableOffset<true> {};
+template <> struct TimerOffset<short> : EnableOffset<(sizeof(short) <= sizeof(int64_t))> {};
+template <> struct TimerOffset<unsigned short> : EnableOffset<(sizeof(short) < sizeof(int64_t))> {};
+template <> struct TimerOffset<int> : EnableOffset<(sizeof(int) <= sizeof(int64_t))> {};
+template <> struct TimerOffset<unsigned int> : EnableOffset<(sizeof(int) < sizeof(int64_t))> {};
+template <> struct TimerOffset<long> : EnableOffset<(sizeof(long) <= sizeof(int64_t))> {};
+template <> struct TimerOffset<unsigned long> : EnableOffset<(sizeof(long) < sizeof(int64_t))> {};
+template <> struct TimerOffset<long long> : EnableOffset<(sizeof(long long) <= sizeof(int64_t))> {};
+
+}  // namespace detail
+
 /**
  * @brief Auto-incrementing microsecond timer.
  *
@@ -292,6 +321,22 @@ class ElapsedMicros64 {
   /// @return Adjusted timer copy.
   ElapsedMicros64 operator+(int64_t valUs) const;
 
+  /// @brief Subtract an integer offset representable in int64_t.
+  /// @param valUs Microseconds to subtract.
+  /// @return Adjusted timer copy. The source timer is unchanged.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedMicros64 operator-(Integer valUs) const {
+    return operator-(static_cast<int64_t>(valUs));
+  }
+
+  /// @brief Add an integer offset representable in int64_t.
+  /// @param valUs Microseconds to add.
+  /// @return Adjusted timer copy. The source timer is unchanged.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedMicros64 operator+(Integer valUs) const {
+    return operator+(static_cast<int64_t>(valUs));
+  }
+
  private:
   int64_t _us;
 };
@@ -299,7 +344,9 @@ class ElapsedMicros64 {
 /**
  * @brief Auto-incrementing millisecond timer.
  *
- * Same as ElapsedMicros64 but returns elapsed milliseconds.
+ * Adjustments shift the microsecond baseline before conversion to whole
+ * milliseconds. Signed fractions truncate toward zero, so subtracting 1 ms
+ * at age 500 µs changes the difference to -500 µs while both reads give 0.
  *
  * Usage:
  * @code
@@ -325,7 +372,7 @@ class ElapsedMillis64 {
   ElapsedMillis64(const ElapsedMillis64& orig);
 
   /// @brief Read elapsed milliseconds.
-  /// @return Elapsed milliseconds since construction or last assignment.
+  /// @return Adjusted elapsed milliseconds, truncated toward zero.
   operator int64_t() const;
 
   /// @brief Copy timer baseline from another timer.
@@ -338,25 +385,41 @@ class ElapsedMillis64 {
   /// @return Reference to this timer.
   ElapsedMillis64& operator=(int64_t valMs);
 
-  /// @brief Reduce the reported elapsed value.
-  /// @param valMs Milliseconds to subtract from the elapsed reading.
+  /// @brief Subtract milliseconds before truncation to whole units.
+  /// @param valMs Milliseconds to subtract.
   /// @return Reference to this timer.
   ElapsedMillis64& operator-=(int64_t valMs);
 
-  /// @brief Increase the reported elapsed value.
-  /// @param valMs Milliseconds to add to the elapsed reading.
+  /// @brief Add milliseconds before truncation to whole units.
+  /// @param valMs Milliseconds to add.
   /// @return Reference to this timer.
   ElapsedMillis64& operator+=(int64_t valMs);
 
-  /// @brief Return a timer whose reported elapsed value is reduced.
-  /// @param valMs Milliseconds to subtract from the elapsed reading.
+  /// @brief Subtract milliseconds from a copy before truncation to whole units.
+  /// @param valMs Milliseconds to subtract.
   /// @return Adjusted timer copy.
   ElapsedMillis64 operator-(int64_t valMs) const;
 
-  /// @brief Return a timer whose reported elapsed value is increased.
-  /// @param valMs Milliseconds to add to the elapsed reading.
+  /// @brief Add milliseconds to a copy before truncation to whole units.
+  /// @param valMs Milliseconds to add.
   /// @return Adjusted timer copy.
   ElapsedMillis64 operator+(int64_t valMs) const;
+
+  /// @brief Subtract an integer offset representable in int64_t.
+  /// @param valMs Milliseconds to subtract.
+  /// @return Adjusted timer copy, preserving fractional milliseconds.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedMillis64 operator-(Integer valMs) const {
+    return operator-(static_cast<int64_t>(valMs));
+  }
+
+  /// @brief Add an integer offset representable in int64_t.
+  /// @param valMs Milliseconds to add.
+  /// @return Adjusted timer copy, preserving fractional milliseconds.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedMillis64 operator+(Integer valMs) const {
+    return operator+(static_cast<int64_t>(valMs));
+  }
 
  private:
   int64_t _us;
@@ -365,7 +428,9 @@ class ElapsedMillis64 {
 /**
  * @brief Auto-incrementing seconds timer.
  *
- * Same as ElapsedMicros64 but returns elapsed seconds.
+ * Adjustments shift the microsecond baseline before conversion to whole
+ * seconds. Signed fractions truncate toward zero, so a timer initialized
+ * to -1 second reads 0 after just one microsecond.
  *
  * Usage:
  * @code
@@ -388,7 +453,7 @@ class ElapsedSeconds64 {
   ElapsedSeconds64(const ElapsedSeconds64& orig);
 
   /// @brief Read elapsed seconds.
-  /// @return Elapsed seconds since construction or last assignment.
+  /// @return Adjusted elapsed seconds, truncated toward zero.
   operator int64_t() const;
 
   /// @brief Copy timer baseline from another timer.
@@ -401,25 +466,41 @@ class ElapsedSeconds64 {
   /// @return Reference to this timer.
   ElapsedSeconds64& operator=(int64_t valS);
 
-  /// @brief Reduce the reported elapsed value.
-  /// @param valS Seconds to subtract from the elapsed reading.
+  /// @brief Subtract seconds before truncation to whole units.
+  /// @param valS Seconds to subtract.
   /// @return Reference to this timer.
   ElapsedSeconds64& operator-=(int64_t valS);
 
-  /// @brief Increase the reported elapsed value.
-  /// @param valS Seconds to add to the elapsed reading.
+  /// @brief Add seconds before truncation to whole units.
+  /// @param valS Seconds to add.
   /// @return Reference to this timer.
   ElapsedSeconds64& operator+=(int64_t valS);
 
-  /// @brief Return a timer whose reported elapsed value is reduced.
-  /// @param valS Seconds to subtract from the elapsed reading.
+  /// @brief Subtract seconds from a copy before truncation to whole units.
+  /// @param valS Seconds to subtract.
   /// @return Adjusted timer copy.
   ElapsedSeconds64 operator-(int64_t valS) const;
 
-  /// @brief Return a timer whose reported elapsed value is increased.
-  /// @param valS Seconds to add to the elapsed reading.
+  /// @brief Add seconds to a copy before truncation to whole units.
+  /// @param valS Seconds to add.
   /// @return Adjusted timer copy.
   ElapsedSeconds64 operator+(int64_t valS) const;
+
+  /// @brief Subtract an integer offset representable in int64_t.
+  /// @param valS Seconds to subtract.
+  /// @return Adjusted timer copy, preserving fractional seconds.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedSeconds64 operator-(Integer valS) const {
+    return operator-(static_cast<int64_t>(valS));
+  }
+
+  /// @brief Add an integer offset representable in int64_t.
+  /// @param valS Seconds to add.
+  /// @return Adjusted timer copy, preserving fractional seconds.
+  template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
+  ElapsedSeconds64 operator+(Integer valS) const {
+    return operator+(static_cast<int64_t>(valS));
+  }
 
  private:
   int64_t _us;

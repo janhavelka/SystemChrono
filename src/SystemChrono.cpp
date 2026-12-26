@@ -5,21 +5,21 @@
 
 #include "SystemChrono/SystemChrono.h"
 
-#include <limits>
+#include <stdint.h>
 #include <stdio.h>
 
 #if defined(ESP_PLATFORM)
   #include "esp_timer.h"
-#elif defined(ARDUINO)
-  #include <Arduino.h>
+#elif defined(ARDUINO) && defined(ARDUINO_ARCH_AVR)
+  #include <util/atomic.h>
 #endif
 
 namespace SystemChrono {
 
 namespace {
 
-static constexpr int64_t INT64_MIN_VALUE = (std::numeric_limits<int64_t>::min)();
-static constexpr int64_t INT64_MAX_VALUE = (std::numeric_limits<int64_t>::max)();
+static constexpr int64_t INT64_MIN_VALUE = INT64_MIN;
+static constexpr int64_t INT64_MAX_VALUE = INT64_MAX;
 
 static inline int64_t saturatingAdd(int64_t lhs, int64_t rhs) {
 #if defined(__GNUC__) || defined(__clang__)
@@ -120,7 +120,7 @@ static inline uint64_t absToUnsigned(int64_t value) {
 }
 
 static inline int32_t sizeToDetail(size_t value) {
-  static constexpr size_t DETAIL_MAX = static_cast<size_t>((std::numeric_limits<int32_t>::max)());
+  static constexpr size_t DETAIL_MAX = static_cast<size_t>(INT32_MAX);
   return static_cast<int32_t>(value > DETAIL_MAX ? DETAIL_MAX : value);
 }
 
@@ -136,19 +136,23 @@ static inline int64_t micros64Impl() {
   return static_cast<int64_t>(esp_timer_get_time());
 
 #elif defined(ARDUINO)
-  // Generic Arduino: extend (typically) 32-bit micros() to 64-bit via wrap tracking.
-  // Note: If micros() is already 64-bit on a given core, this still works.
+  // All readers share this tracker. Outside AVR, callers must serialize access.
   static uint32_t last = 0;
   static uint64_t high = 0;
+  uint64_t full = 0;
 
-  noInterrupts();
-  uint32_t now = static_cast<uint32_t>(micros());
-  if (now < last) {
-    high += (1ULL << 32);  // wrapped
+#if defined(ARDUINO_ARCH_AVR)
+  // avr-libc <util/atomic.h> restores the incoming SREG even if already masked.
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+#endif
+  {
+    const uint32_t now = static_cast<uint32_t>(micros());
+    if (now < last) {
+      high += (1ULL << 32);
+    }
+    last = now;
+    full = high | static_cast<uint64_t>(now);
   }
-  last = now;
-  uint64_t full = high | static_cast<uint64_t>(now);
-  interrupts();
 
   return static_cast<int64_t>(full);
 

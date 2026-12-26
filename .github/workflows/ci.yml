@@ -29,6 +29,9 @@ jobs:
       - name: Check native ESP-IDF example contract
         run: python scripts/check_idf_example_contract.py
 
+      - name: Run host timer tests
+        run: python scripts/run_host_tests.py
+
   build:
     runs-on: ubuntu-latest
     needs: validate-library
