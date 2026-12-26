@@ -127,16 +127,16 @@ static void checkOffset(Timer& t, Offset value) {
   assert((t - value) == minus);
 }
 
-// Probe the forwarding templates directly. An implicit conversion to the
-// original int64_t operator must not count as an exact match.
+// Call the non-member overloads directly so conversion to the signed
+// member operators cannot hide an overly broad forwarding template.
 template <typename Offset, typename T>
 auto forwardsPlus(const T& t)
-    -> decltype(t.template operator+<Offset>(Offset{}), std::true_type{});
+    -> decltype(operator+(t, Offset{}), std::true_type{});
 template <typename Offset>
 std::false_type forwardsPlus(...);
 template <typename Offset, typename T>
 auto forwardsMinus(const T& t)
-    -> decltype(t.template operator-<Offset>(Offset{}), std::true_type{});
+    -> decltype(operator-(t, Offset{}), std::true_type{});
 template <typename Offset>
 std::false_type forwardsMinus(...);
 
@@ -158,6 +158,11 @@ static void checkOperands(Timer& t) {
 
   const uint32_t largest = UINT32_MAX;
   checkOffset(t, 1);
+  checkOffset(t, true);
+  checkOffset(t, char{1});
+  checkOffset(t, wchar_t{1});
+  checkOffset(t, char16_t{1});
+  checkOffset(t, char32_t{1});
   checkOffset(t, int32_t{-3});
   checkOffset(t, largest);
   checkOffset(t, INT64_MIN);
@@ -166,6 +171,9 @@ static void checkOperands(Timer& t) {
 
 template <typename T>
 static void checkArithmetic(int64_t unitUs) {
+  using SignedOperator = T (T::*)(int64_t) const;
+  static_assert(std::is_same<decltype(&T::operator+), SignedOperator>::value, "signed +");
+  static_assert(std::is_same<decltype(&T::operator-), SignedOperator>::value, "signed -");
   T t(2);
   const T& readOnly = t;
   checkOperands(t);

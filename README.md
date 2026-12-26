@@ -160,6 +160,10 @@ auto behind = timer - 1;  // ElapsedMillis64, one millisecond behind
 ```
 
 Use ordinary integer literals, `int32_t`, `uint32_t` or `int64_t` offsets.
+The forwarding overloads accept standard C++11 and C++17 integer types whose
+entire range fits in `int64_t`. For each timer type `T`, `&T::operator+` and
+`&T::operator-` still select the original signed members.
+
 The adjustment shifts the stored microsecond baseline before conversion to
 whole units. Milliseconds and seconds truncate toward zero, including negative
 fractions. For example, at age 500 µs a millisecond timer reads 0. Subtracting

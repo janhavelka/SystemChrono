@@ -8,8 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- Timer addition and subtraction with integer literals now return adjusted
-  timer copies without ambiguous overloads in strict C++.
+- Timer addition and subtraction now accept integer literals and 32-bit
+  offsets without ambiguity. Pointers to the original signed member operators
+  still work with `auto`.
+- All PlatformIO environments exclude host tests and the native IDF example
+  from Arduino firmware builds.
 - Arduino AVR clock reads restore the incoming interrupt state. Other generic
   Arduino builds leave the mask untouched and require callers to serialize
   access to the shared wrap tracker.

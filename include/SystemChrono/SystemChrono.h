@@ -161,7 +161,8 @@ String formatNow();
  * Serial.printf("Elapsed: %lld ms\n", (long long)sw.elapsedMillis());
  * @endcode
  *
- * @note Not thread-safe. Intended for sketch-level use in single-threaded context.
+ * @note Use a single context or serialize access to this stopwatch.
+ *       See micros64() for shared clock and ISR constraints.
  */
 class Stopwatch {
  public:
@@ -243,6 +244,11 @@ struct EnableOffset<true> {
 
 template <typename Integer>
 struct TimerOffset;
+template <> struct TimerOffset<bool> : EnableOffset<true> {};
+template <> struct TimerOffset<char> : EnableOffset<true> {};
+template <> struct TimerOffset<wchar_t> : EnableOffset<(sizeof(wchar_t) < sizeof(int64_t))> {};
+template <> struct TimerOffset<char16_t> : EnableOffset<(sizeof(char16_t) < sizeof(int64_t))> {};
+template <> struct TimerOffset<char32_t> : EnableOffset<(sizeof(char32_t) < sizeof(int64_t))> {};
 template <> struct TimerOffset<signed char> : EnableOffset<true> {};
 template <> struct TimerOffset<unsigned char> : EnableOffset<true> {};
 template <> struct TimerOffset<short> : EnableOffset<(sizeof(short) <= sizeof(int64_t))> {};
@@ -254,6 +260,9 @@ template <> struct TimerOffset<unsigned long> : EnableOffset<(sizeof(long) < siz
 template <> struct TimerOffset<long long> : EnableOffset<(sizeof(long long) <= sizeof(int64_t))> {};
 
 }  // namespace detail
+
+// Keep integer forwarding overloads as non-members so &T::operator+ and
+// &T::operator- still identify the original int64_t members unambiguously.
 
 /**
  * @brief Auto-incrementing microsecond timer.
@@ -273,6 +282,8 @@ template <> struct TimerOffset<long long> : EnableOffset<(sizeof(long long) <= s
  *
  * @note Stores the start timestamp internally. Reading the value computes
  *       elapsed time from that stored timestamp.
+ * @note Serialize access if any caller modifies this timer. See micros64()
+ *       for shared clock and ISR constraints, even across separate timers.
  */
 class ElapsedMicros64 {
  public:
@@ -322,19 +333,21 @@ class ElapsedMicros64 {
   ElapsedMicros64 operator+(int64_t valUs) const;
 
   /// @brief Subtract an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valUs Microseconds to subtract.
-  /// @return Adjusted timer copy. The source timer is unchanged.
+  /// @return Adjusted timer copy.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedMicros64 operator-(Integer valUs) const {
-    return operator-(static_cast<int64_t>(valUs));
+  friend ElapsedMicros64 operator-(const ElapsedMicros64& timer, Integer valUs) {
+    return timer.operator-(static_cast<int64_t>(valUs));
   }
 
   /// @brief Add an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valUs Microseconds to add.
-  /// @return Adjusted timer copy. The source timer is unchanged.
+  /// @return Adjusted timer copy.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedMicros64 operator+(Integer valUs) const {
-    return operator+(static_cast<int64_t>(valUs));
+  friend ElapsedMicros64 operator+(const ElapsedMicros64& timer, Integer valUs) {
+    return timer.operator+(static_cast<int64_t>(valUs));
   }
 
  private:
@@ -357,6 +370,8 @@ class ElapsedMicros64 {
  *   // do periodic work
  * }
  * @endcode
+ * @note Serialize access if any caller modifies this timer. See micros64()
+ *       for shared clock and ISR constraints, even across separate timers.
  */
 class ElapsedMillis64 {
  public:
@@ -406,19 +421,21 @@ class ElapsedMillis64 {
   ElapsedMillis64 operator+(int64_t valMs) const;
 
   /// @brief Subtract an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valMs Milliseconds to subtract.
   /// @return Adjusted timer copy, preserving fractional milliseconds.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedMillis64 operator-(Integer valMs) const {
-    return operator-(static_cast<int64_t>(valMs));
+  friend ElapsedMillis64 operator-(const ElapsedMillis64& timer, Integer valMs) {
+    return timer.operator-(static_cast<int64_t>(valMs));
   }
 
   /// @brief Add an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valMs Milliseconds to add.
   /// @return Adjusted timer copy, preserving fractional milliseconds.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedMillis64 operator+(Integer valMs) const {
-    return operator+(static_cast<int64_t>(valMs));
+  friend ElapsedMillis64 operator+(const ElapsedMillis64& timer, Integer valMs) {
+    return timer.operator+(static_cast<int64_t>(valMs));
   }
 
  private:
@@ -438,6 +455,8 @@ class ElapsedMillis64 {
  * // ... later ...
  * Serial.printf("Uptime: %lld seconds\n", (long long)uptime);
  * @endcode
+ * @note Serialize access if any caller modifies this timer. See micros64()
+ *       for shared clock and ISR constraints, even across separate timers.
  */
 class ElapsedSeconds64 {
  public:
@@ -487,19 +506,21 @@ class ElapsedSeconds64 {
   ElapsedSeconds64 operator+(int64_t valS) const;
 
   /// @brief Subtract an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valS Seconds to subtract.
   /// @return Adjusted timer copy, preserving fractional seconds.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedSeconds64 operator-(Integer valS) const {
-    return operator-(static_cast<int64_t>(valS));
+  friend ElapsedSeconds64 operator-(const ElapsedSeconds64& timer, Integer valS) {
+    return timer.operator-(static_cast<int64_t>(valS));
   }
 
   /// @brief Add an integer offset representable in int64_t.
+  /// @param timer Source timer, left unchanged.
   /// @param valS Seconds to add.
   /// @return Adjusted timer copy, preserving fractional seconds.
   template <typename Integer, typename detail::TimerOffset<Integer>::Type = 0>
-  ElapsedSeconds64 operator+(Integer valS) const {
-    return operator+(static_cast<int64_t>(valS));
+  friend ElapsedSeconds64 operator+(const ElapsedSeconds64& timer, Integer valS) {
+    return timer.operator+(static_cast<int64_t>(valS));
   }
 
  private:
