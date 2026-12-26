@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps the old global defines.
 
 ### Added
+- [Audit review](docs/audit-review-2026-12-26.md) covering the three timer
+  findings and the [ESP-IDF readiness findings](docs/IDF_PORT_IMPLEMENTATION.md#audit-resolution).
 - CI now builds both Arduino and native ESP-IDF examples for ESP32-S2/S3,
   checks the ESP-IDF example contract, and runs on every branch push or manually.
 - Doxygen configuration for generated API documentation.

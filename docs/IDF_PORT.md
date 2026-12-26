@@ -1,7 +1,7 @@
 # SystemChrono ESP-IDF v6.0.1 Port
 
 Date: 2026-05-17.
-Updated: 2026-05-19.
+Updated: 2026-12-26.
 Scope: keep SystemChrono usable from both Arduino/PlatformIO and pure ESP-IDF
 while preserving Arduino source compatibility where possible.
 
@@ -12,13 +12,13 @@ while preserving Arduino source compatibility where possible.
 - Cross-platform deterministic APIs remain unchanged: `micros64()`,
   `millis64()`, `seconds64()`, elapsed helpers, timer classes, `Stopwatch`,
   `formatTimeTo()`, and `formatNowTo()`.
-- `src/SystemChrono.cpp` no longer blocks non-Arduino builds.
+- `src/SystemChrono.cpp` accepts native IDF builds with `ESP_PLATFORM`.
 - Pure ESP-IDF builds use `esp_timer_get_time()` for the platform microsecond
   source.
 - Root `CMakeLists.txt` and `idf_component.yml` make the library consumable as
   an ESP-IDF component.
-- `examples/espidf_basic` shares the same colored interactive CLI source as the
-  Arduino example while using pure ESP-IDF entry-point and console glue.
+- `examples/espidf_basic` implements the Arduino CLI's 16 command names in a
+  separate native ESP-IDF program.
 
 ## Current State
 
@@ -39,47 +39,20 @@ while preserving Arduino source compatibility where possible.
 - Root `CMakeLists.txt`, `idf_component.yml`, and a native IDF example are
   present.
 
-## Previous Blockers Resolved
+## Audit status
 
-- Pure IDF can include the public header without `<Arduino.h>`.
-- Pure IDF can compile the implementation.
-- Arduino `String` helpers are excluded from the IDF ABI.
-- Generic Arduino fallback uses `micros()`, `noInterrupts()`, and
-  `interrupts()` only under Arduino.
-- Component metadata declares the `esp_timer` dependency.
-
-## Exact Files and APIs to Change
-
-- `include/SystemChrono/SystemChrono.h`
-  - Remove unconditional `<Arduino.h>`.
-  - Include only standard headers needed by all builds: `<stddef.h>`,
-    `<stdint.h>`.
-  - Keep `micros64()`, `millis64()`, `seconds64()`, elapsed helpers, timer
-    classes, `formatTimeTo()`, and `formatNowTo()` unchanged.
-  - Put `String formatTime()` and `String formatNow()` behind
-    `#if defined(ARDUINO)` or move them to an Arduino compatibility header.
-- `src/SystemChrono.cpp`
-  - Remove the non-Arduino `#error`.
-  - Add pure IDF path: include `<esp_timer.h>` and return
-    `esp_timer_get_time()` from the platform microsecond source.
-  - Keep generic Arduino wrap-tracking only under `#if defined(ARDUINO)`.
-  - Compile `String` implementations only under Arduino.
-- `include/SystemChrono/Config.h`
-  - No required API change. Clean up stale comments that imply the library is
-    header-only, then keep the file reserved unless a future injected clock
-    source is needed.
-- Build/example files:
-  - `CMakeLists.txt`
-  - `idf_component.yml`
-  - `examples/espidf_basic/`
+The [readiness review](IDF_PORT_IMPLEMENTATION.md#audit-resolution) covers
+each of the five original findings. The port resolved the header, implementation,
+`String` and component integration issues. The Arduino fallback already had a
+framework guard. See the [functional review](audit-review-2026-12-26.md) for
+the separate interrupt, rounding and operator findings.
 
 ## Compatibility Architecture
 
 - Preserve Arduino source compatibility by keeping `String` helpers available
   only for Arduino builds.
-- The pure-IDF API surface excludes Arduino `String` helpers unless they are
-  moved to a separate Arduino compatibility header. IDF callers use
-  `formatTimeTo()` and `formatNowTo()` with caller-provided buffers.
+- IDF callers use `formatTimeTo()` and `formatNowTo()` with caller-provided
+  buffers.
 - Make allocation-free functions the cross-platform contract:
   - `formatTimeTo()`
   - `formatNowTo()`
@@ -177,10 +150,10 @@ sync`; CI runs the read-only `check`.
 
 ## Validation
 
-Completed locally:
+Local checks passed on Windows.
 
-- `python -m platformio run -e cli_esp32s3`
-- `python -m platformio run -e cli_esp32s2`
+- `.\scripts\pio.cmd run -e cli_esp32s3 -e cli_esp32s2`
+- `python scripts/check_idf_example_contract.py`
 - `python scripts/generate_version.py check`
 - `git diff --check`
 
