@@ -74,7 +74,8 @@ src/                 - Implementation (.cpp files)
 examples/
   ├── 00_name/       - Example applications
   ├── 01_name/
-  └── common/        - Example-only helpers (Log.h, BoardPins.h)
+  ├── espidf_basic/  - Native ESP-IDF CLI
+  └── common/        - Example-only helpers (Log.h)
 platformio.ini       - Build environments (uses build_src_filter)
 library.json         - PlatformIO metadata
 README.md           - Full documentation
@@ -85,7 +86,7 @@ AGENTS.md           - This file
 **Rules:**
 - Public headers go in `include/<libname>/` - these define the API contract
 - Board-specific values (pins, etc.) NEVER in library code - only in `Config`
-- Examples demonstrate usage - they may use `examples/common/BoardPins.h`
+- Examples demonstrate usage and may share helpers in `examples/common/`
 - Keep structure boring and predictable - no clever layouts
 
 ---
@@ -115,7 +116,8 @@ void end();                        // Cleanup
 - Hardware resources (pins, buses, UARTs) passed via `Config` struct
 - No hardcoded pins or interfaces in library code
 - Libraries are board-agnostic by design
-- Examples may provide board-specific defaults in `examples/common/BoardPins.h`
+- Examples may define board-specific defaults under `examples/common/` if needed.
+  The SystemChrono examples require no pin mappings.
 
 ### 4. No Silent NVS / Storage Side Effects
 - Persistent storage is OPTIONAL and DISABLED by default.

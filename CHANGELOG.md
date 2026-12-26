@@ -7,67 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Timer addition and subtraction now accept integer literals and 32-bit
-  offsets without ambiguity. Pointers to the original signed member operators
-  still work with `auto`.
-- All PlatformIO environments exclude host tests and the native IDF example
-  from Arduino firmware builds.
-- Arduino AVR clock reads restore the incoming interrupt state. Other generic
-  Arduino builds leave the mask untouched and require callers to serialize
-  access to the shared wrap tracker.
-
-### Changed
-- Clarified how millisecond and second timers truncate signed fractions after
-  adjustments. The rounding behavior is unchanged.
-- `scripts/generate_version.py` now has `sync`, read-only `check` and
-  `bump`/`set` commands. `Version.h`, `idf_component.yml` and the Doxygen
-  `PROJECT_NUMBER` are generated deterministically from `library.json`; the
-  PlatformIO pre-script no longer rewrites tracked files on every build and
-  passes build date/time and Git identity as compile definitions instead.
-  `BUILD_DATE`, `BUILD_TIME`, `BUILD_TIMESTAMP`, `GIT_COMMIT`, `GIT_STATUS` and
-  `VERSION_FULL` remain available; without the definitions they fall back to
-  `__DATE__`/`__TIME__` and `"unknown"`. CI runs `generate_version.py check`.
-- Stop recompiling the Arduino framework on every PlatformIO build:
-  `generate_version.py` also runs as a `post:` script and adds the build time
-  and commit to project sources only. Without the `post:` entry it warns and
-  keeps the old global defines.
-
 ### Added
-- Host regression tests for timer arithmetic, signed rounding, clock selection,
-  interrupt handling and rollover in GNU C++11 and strict C++17, also run in CI.
-- [Audit review](docs/audit-review-2026-12-26.md) covering the three timer
-  findings and the [ESP-IDF readiness findings](docs/IDF_PORT_IMPLEMENTATION.md#audit-resolution),
-  with an [implementation prompt](docs/prompts/01-fix-timer-audit-findings.md) for the timer corrections.
-- CI now builds both Arduino and native ESP-IDF examples for ESP32-S2/S3,
-  checks the ESP-IDF example contract, and runs on every branch push or manually.
-- Doxygen configuration for generated API documentation.
-- README instructions for local API documentation generation.
-- `Status::Ok()`, `Status::Error(...)`, free `Error(...)`, and
+
+- Native ESP-IDF component and CLI for ESP32-S2 and ESP32-S3. The component
+  uses `esp_timer_get_time()` and the existing caller-buffer formatters.
+- CLI commands `version`, `info`, `status` and `config` for build metadata,
+  clock selection, formatting capacity and timer state.
+- `Status::Ok()`, `Status::Error(...)`, free `Error(...)` and
   `Status::inProgress()` helpers.
-- CLI `version`, `info`, `status`, and `config` diagnostics for build metadata,
-  timer state, time source, and static formatting settings.
-- ESP-IDF component metadata and a native `examples/espidf_basic` app.
-- Pure ESP-IDF support through `esp_timer_get_time()` and allocation-free
-  formatting APIs.
-- ESP-IDF port implementation notes.
-- Native ESP-IDF example contract checker that rejects Arduino compatibility
-  facades and enforces the fixed-buffer `app_main` CLI surface.
+- Host regression tests in GNU C++11 and strict C++17 for clock selection,
+  interrupt state, rollover, formatting and elapsed timer arithmetic.
+- CI checks generated files, the native example contract and CLI command
+  parity, then builds both frameworks for both targets.
+- Doxygen API reference configuration and a [native integration guide](docs/IDF_PORT.md).
 
 ### Changed
-- Unified author, copyright and contact metadata: THYMOS Solution s.r.o.,
-  Jan Havelka, info@thymos.cz.
-- Clarified agent ownership, one branch per promptset, and automatic commit/push of verified work chunks.
-- Pin the Arduino PlatformIO platform to `espressif32@7.0.1` so local and CI
-  builds cannot silently select a different cached platform fork.
-- Maintainer metadata now uses the project contact address instead of a placeholder email.
-- README now keeps the AGENTS reference as plain text so generated API docs do
-  not try to resolve it as an API page.
-- Public headers no longer require Arduino unless compiling Arduino-only
-  `String` wrappers.
-- PlatformIO metadata now declares ESP-IDF framework compatibility.
-- `examples/espidf_basic` now uses native ESP-IDF console glue instead of
-  including the Arduino-shaped CLI through a compatibility facade.
+
+- Arduino and native IDF examples use fixed buffers. Arduino `String`
+  formatters remain available only in Arduino builds.
+- Documented signed truncation after millisecond and second adjustments.
+  Timer copies now reuse the compound operators for saturating arithmetic.
+- PlatformIO pins `espressif32@7.0.1` and shares board settings between
+  development and CLI environments.
+- `scripts/generate_version.py` supports `sync`, `check`, `bump` and `set`.
+  It synchronizes `Version.h`, the IDF manifest version and the Doxygen
+  project number from `library.json`. PlatformIO adds build and Git metadata
+  to project sources only, avoiding framework rebuilds for timestamp changes.
+- Updated project ownership and contact metadata.
+
+### Fixed
+
+- Integer offsets return adjusted copies without ambiguous overloads.
+  Pointers to the original signed member operators still work with `auto`.
+- AVR clock reads restore the caller's interrupt state. Other generic Arduino
+  cores leave masking to the caller, who must serialize all clock readers.
+- Arduino firmware builds exclude host tests and the native example.
+- The native CLI reports formatting failures from `stamp`, `since` and the
+  heartbeat. Its component no longer exports unused include directories.
+- Failed Git status queries report `unknown` instead of `clean`.
+
+### Removed
+
+- Unused example pin definitions, logging helpers and global measurement
+  timers.
 
 ## [1.2.0] - 2026-03-01
 

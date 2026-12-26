@@ -1,15 +1,23 @@
 # Contributing
 
-Thank you for considering contributing to this project!
+## Local checks
 
-## Quick Start
+Run the same validation commands as CI from the repository root with
+Python 3 and `g++` on your path.
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Make your changes
-4. Ensure examples build: `pio run -e cli_esp32s3 -e cli_esp32s2`
-5. Commit with a clear message: `git commit -m "feat: add X"`
-6. Push and open a Pull Request
+```sh
+python -c "import json; json.load(open('library.json'))"
+python scripts/generate_version.py check
+python scripts/check_idf_example_contract.py
+python scripts/run_host_tests.py
+git diff --check
+```
+
+For firmware changes, build both targets following the [Arduino instructions](README.md)
+and [native ESP-IDF guide](docs/IDF_PORT.md). On Windows use
+`.\scripts\pio.cmd run -e cli_esp32s3 -e cli_esp32s2`. Other hosts use
+`pio run -e cli_esp32s3 -e cli_esp32s2`. Keep the command lists in both
+examples and the contract checker in sync.
 
 ## Guidelines
 
@@ -48,4 +56,5 @@ Thank you for considering contributing to this project!
 
 ## Questions?
 
-Open a GitHub Discussion or Issue for questions.
+Use [GitHub Issues](https://github.com/janhavelka/SystemChrono/issues) for
+questions and bugs. Follow the [security policy](SECURITY.md) for private reports.

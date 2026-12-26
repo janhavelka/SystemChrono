@@ -2,12 +2,12 @@
  * @file main.cpp
  * @brief Interactive CLI example for SystemChrono.
  *
- * Demonstrates all SystemChrono features with serial commands:
+ * The serial commands demonstrate
  * - 64-bit time accessors (micros64, millis64, seconds64)
  * - Elapsed helpers (microsSince, millisSince, secondsSince)
  * - Elapsed timer classes (ElapsedMicros64, ElapsedMillis64, ElapsedSeconds64)
  * - Stopwatch with start/stop/resume/reset
- * - Human-readable time formatting (allocation-free and String variants)
+ * - Allocation-free formatting in caller-provided buffers
  *
  * Type 'help' for available commands.
  */
@@ -15,7 +15,6 @@
 #include <Arduino.h>
 #include <string.h>
 
-#include "examples/common/BoardPins.h"
 #include "examples/common/Log.h"
 #include "SystemChrono/Version.h"
 #include "SystemChrono/SystemChrono.h"
@@ -24,7 +23,6 @@ using namespace SystemChrono;
 
 // Global timers and stopwatch
 static ElapsedMillis64 g_heartbeat(0);
-static ElapsedMicros64 g_measurement(0);
 static ElapsedSeconds64 g_uptime;
 static Stopwatch g_stopwatch;
 
@@ -50,7 +48,7 @@ static const char* runStateColor(bool running) {
 }
 
 static const char* timeSourceName() {
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ESP_PLATFORM)
   return "esp_timer_get_time";
 #else
   return "micros-wrap-tracker";
@@ -109,7 +107,7 @@ static void printHelp() {
   printHelpSection("Time");
   printHelpItem("time", "Show current 64-bit time values");
   printHelpItem("uptime", "Show uptime (ElapsedSeconds64)");
-  printHelpItem("format", "Show human-readable time (HH:MM:SS.mmm)");
+  printHelpItem("format", "Show human-readable time (H:MM:SS.mmm)");
   printHelpItem("stamp", "Capture a timestamp (micros64/millis64/seconds64)");
   printHelpItem("since", "Show elapsed since last stamp");
   printHelpItem("measure", "Measure delayMicroseconds(50) overhead");
@@ -312,10 +310,9 @@ static void cmdSince() {
  * @brief Handle 'measure' command - measure timing overhead.
  */
 static void cmdMeasure() {
-  g_measurement = 0;
+  const ElapsedMicros64 measurement;
   delayMicroseconds(50);
-  int64_t elapsed = g_measurement;
-  LOGI("delayMicroseconds(50) took %lld us", static_cast<long long>(elapsed));
+  LOGI("delayMicroseconds(50) took %lld us", static_cast<long long>(measurement));
 }
 
 /**
@@ -364,7 +361,7 @@ static void processCommand(const char* line) {
 }
 
 void setup() {
-  log_begin(115200);
+  LOG_SERIAL.begin(115200);
   delay(100);  // Allow USB CDC to initialize
 
   // Initialize stopwatch

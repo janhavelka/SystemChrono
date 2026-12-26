@@ -37,8 +37,8 @@ wifi_credentials.h
 *.bak
 *.log
 
-# Auto-generated files
-include/YourLibrary/Version.h
+# Generated API documentation
+/docs/doxygen/
 
 # ESP-IDF build output that idf.py writes next to any example or project.
 # sdkconfig.defaults* and any committed sdkconfig.ci stay tracked.

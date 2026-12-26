@@ -3,7 +3,6 @@
  * @brief Native ESP-IDF entry point for the SystemChrono bring-up CLI.
  */
 
-#include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,7 +26,6 @@ constexpr char LOG_COLOR_CYAN[] = "\033[36m";
 constexpr size_t LINE_CAPACITY = 64U;
 
 SystemChrono::ElapsedMillis64 g_heartbeat(0);
-SystemChrono::ElapsedMicros64 g_measurement(0);
 SystemChrono::ElapsedSeconds64 g_uptime;
 SystemChrono::Stopwatch g_stopwatch;
 
@@ -132,13 +130,19 @@ void cmdInfo() {
   printf("Allocation-free APIs: micros64/millis64/seconds64, elapsed timers, format*To\n");
 }
 
+bool checkFormat(const SystemChrono::Status& status, const char* operation) {
+  if (!status.ok()) {
+    printf("%sERR%s %s: %s\n", LOG_COLOR_RED, LOG_COLOR_RESET, operation, status.msg);
+    return false;
+  }
+  return true;
+}
+
 void cmdStatus() {
   char timeBuf[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
   const SystemChrono::Status status = SystemChrono::formatNowTo(timeBuf, sizeof(timeBuf));
-  if (status.ok()) {
+  if (checkFormat(status, "formatNowTo")) {
     printf("Now: %s\n", timeBuf);
-  } else {
-    printf("%sERR%s formatNowTo: %s\n", LOG_COLOR_RED, LOG_COLOR_RESET, status.msg);
   }
   const bool running = g_stopwatch.isRunning();
   printf("Stopwatch: %s%s%s %lld ms\n",
@@ -152,10 +156,8 @@ void cmdStatus() {
 void cmdFormat() {
   char timeBuf[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
   const SystemChrono::Status status = SystemChrono::formatNowTo(timeBuf, sizeof(timeBuf));
-  if (status.ok()) {
+  if (checkFormat(status, "formatNowTo")) {
     printf("Current time: %s\n", timeBuf);
-  } else {
-    printf("%sERR%s formatNowTo: %s\n", LOG_COLOR_RED, LOG_COLOR_RESET, status.msg);
   }
 }
 
@@ -163,8 +165,7 @@ void cmdUptime() {
   const int64_t secs = static_cast<int64_t>(g_uptime);
   char formatted[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
   const SystemChrono::Status status = SystemChrono::formatTimeTo(SystemChrono::micros64(), formatted, sizeof(formatted));
-  if (!status.ok()) {
-    printf("%sERR%s formatTimeTo: %s\n", LOG_COLOR_RED, LOG_COLOR_RESET, status.msg);
+  if (!checkFormat(status, "formatTimeTo")) {
     return;
   }
   printf("Uptime: %lld s (%lld:%02lld:%02lld) formatted=%s\n",
@@ -181,7 +182,10 @@ void cmdStamp() {
   g_stampS = SystemChrono::seconds64();
   g_hasStamp = true;
   char timeBuf[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
-  (void)SystemChrono::formatTimeTo(g_stampUs, timeBuf, sizeof(timeBuf));
+  const auto status = SystemChrono::formatTimeTo(g_stampUs, timeBuf, sizeof(timeBuf));
+  if (!checkFormat(status, "formatTimeTo")) {
+    return;
+  }
   printf("Timestamp captured at %s\n", timeBuf);
   printf("  micros64 = %lld\n  millis64 = %lld\n  seconds64= %lld\n",
          static_cast<long long>(g_stampUs),
@@ -196,7 +200,10 @@ void cmdSince() {
   }
   const int64_t elUs = SystemChrono::microsSince(g_stampUs);
   char elapsed[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
-  (void)SystemChrono::formatTimeTo(elUs, elapsed, sizeof(elapsed));
+  const auto status = SystemChrono::formatTimeTo(elUs, elapsed, sizeof(elapsed));
+  if (!checkFormat(status, "formatTimeTo")) {
+    return;
+  }
   printf("Elapsed since stamp: %s\n", elapsed);
   printf("  microsSince  = %lld us\n", static_cast<long long>(elUs));
   printf("  millisSince  = %lld ms\n", static_cast<long long>(SystemChrono::millisSince(g_stampMs)));
@@ -204,16 +211,15 @@ void cmdSince() {
 }
 
 void cmdMeasure() {
-  g_measurement = 0;
+  const SystemChrono::ElapsedMicros64 measurement;
   esp_rom_delay_us(50);
-  printf("esp_rom_delay_us(50) took %lld us\n", static_cast<long long>(static_cast<int64_t>(g_measurement)));
+  printf("esp_rom_delay_us(50) took %lld us\n", static_cast<long long>(measurement));
 }
 
 void cmdElapsed() {
   char elapsed[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
   const SystemChrono::Status status = SystemChrono::formatTimeTo(g_stopwatch.elapsedMicros(), elapsed, sizeof(elapsed));
-  if (!status.ok()) {
-    printf("%sERR%s formatTimeTo: %s\n", LOG_COLOR_RED, LOG_COLOR_RESET, status.msg);
+  if (!checkFormat(status, "formatTimeTo")) {
     return;
   }
   printf("Stopwatch: %lld ms (%s) [%s]\n",
@@ -280,7 +286,7 @@ extern "C" void app_main(void) {
       g_heartbeat = 0;
       char uptime[SystemChrono::TIME_FORMAT_BUFFER_SIZE] = {};
       const SystemChrono::Status status = SystemChrono::formatNowTo(uptime, sizeof(uptime));
-      if (status.ok()) {
+      if (checkFormat(status, "formatNowTo")) {
         printf("Uptime: %s (%llds) | Stopwatch: %lld ms [%s]\n",
                uptime,
                static_cast<long long>(static_cast<int64_t>(g_uptime)),

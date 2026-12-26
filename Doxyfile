@@ -34,8 +34,9 @@ STRIP_CODE_COMMENTS    = NO
 INPUT                  = README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md include docs
 FILE_PATTERNS          = *.h *.hpp *.md
 RECURSIVE              = YES
-EXCLUDE_PATTERNS       = */.pio/* */.git/* */test/* */docs/doxygen/* */docs/extracted-md/* */docs/_pdf_extracts/*
-EXAMPLE_PATH           = examples/01_basic_bringup_cli
+EXCLUDE_PATTERNS       = */docs/doxygen/*
+EXCLUDE_SYMBOLS        = SystemChrono::detail
+PREDEFINED             = ARDUINO
 
 USE_MDFILE_AS_MAINPAGE = README.md
 FULL_PATH_NAMES        = NO

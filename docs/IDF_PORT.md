@@ -1,162 +1,88 @@
-# SystemChrono ESP-IDF v6.0.1 Port
+# SystemChrono with ESP-IDF
 
-Date: 2026-05-17.
-Updated: 2026-12-26.
-Scope: keep SystemChrono usable from both Arduino/PlatformIO and pure ESP-IDF
-while preserving Arduino source compatibility where possible.
+The native component supports `esp32s2` and `esp32s3`. Its manifest requires
+ESP-IDF 6.0.1 or later. CI builds both targets with v6.0.1. Use a checkout
+containing the root `CMakeLists.txt` and `idf_component.yml`. The published
+v1.2.0 tag predates the native component.
 
-## Result
+## Add the component to an application
 
-- Public headers no longer include `<Arduino.h>` for pure ESP-IDF builds.
-- Arduino `String` helpers remain available only under `#if defined(ARDUINO)`.
-- Cross-platform deterministic APIs remain unchanged: `micros64()`,
-  `millis64()`, `seconds64()`, elapsed helpers, timer classes, `Stopwatch`,
-  `formatTimeTo()`, and `formatNowTo()`.
-- `src/SystemChrono.cpp` accepts native IDF builds with `ESP_PLATFORM`.
-- Pure ESP-IDF builds use `esp_timer_get_time()` for the platform microsecond
-  source.
-- Root `CMakeLists.txt` and `idf_component.yml` make the library consumable as
-  an ESP-IDF component.
-- `examples/espidf_basic` implements the Arduino CLI's 16 command names in a
-  separate native ESP-IDF program.
+Place this repository in `components/SystemChrono` inside your ESP-IDF
+project. Alternatively, add the path to the `SystemChrono` directory to
+`EXTRA_COMPONENT_DIRS` before including ESP-IDF's `project.cmake`. The
+bundled example uses the latter approach.
 
-## Current State
-
-- `SystemChrono` provides 64-bit monotonic time helpers, elapsed timer classes,
-  `Stopwatch`, and allocation-free formatters.
-- ESP32 Arduino and pure ESP-IDF builds use `esp_timer_get_time()` for
-  `micros64()`.
-- Public header `include/SystemChrono/SystemChrono.h` includes `<Arduino.h>`
-  only under Arduino and exposes `String` return APIs only in Arduino builds.
-- `src/SystemChrono.cpp` compiles for pure ESP-IDF and Arduino.
-- The deterministic APIs already exist: `formatTimeTo()`, `formatNowTo()`,
-  fixed caller buffers, no hardware ownership, no tasks.
-- Public/project docs now describe the library as source-backed. The
-  implementation lives in `src/SystemChrono.cpp` and the IDF component compiles
-  that source.
-- `platformio.ini` remains the Arduino example build entry point.
-- `library.json` declares Arduino and ESP-IDF compatibility.
-- Root `CMakeLists.txt`, `idf_component.yml`, and a native IDF example are
-  present.
-
-## Audit status
-
-The [readiness review](IDF_PORT_IMPLEMENTATION.md#audit-resolution) covers
-each of the five original findings. The port resolved the header, implementation,
-`String` and component integration issues. The Arduino fallback already had a
-framework guard. See the [functional review](audit-review-2026-12-26.md) for
-the separate interrupt, rounding and operator findings.
-
-## Compatibility Architecture
-
-- Preserve Arduino source compatibility by keeping `String` helpers available
-  only for Arduino builds.
-- IDF callers use `formatTimeTo()` and `formatNowTo()` with caller-provided
-  buffers.
-- Make allocation-free functions the cross-platform contract:
-  - `formatTimeTo()`
-  - `formatNowTo()`
-  - elapsed timer classes
-  - `Stopwatch`
-- Use compile-time platform selection:
-  - IDF: `esp_timer_get_time()`.
-  - Arduino ESP32: `esp_timer_get_time()` through Arduino-ESP32.
-  - Other Arduino: existing wrap-tracked `micros()`.
-- Do not add background tasks, heap allocation, global hardware ownership, or
-  logging.
-
-## Adapter Contract
-
-- Time source:
-  - IDF `micros64()` returns `static_cast<int64_t>(esp_timer_get_time())`.
-  - `millis64()` and `seconds64()` derive by integer division.
-- FreeRTOS mapping:
-  - The library does not delay or schedule.
-  - IDF examples may use `vTaskDelay(pdMS_TO_TICKS(...))` outside the library.
-- Formatting:
-  - IDF callers must use caller-provided buffers with
-    `TIME_FORMAT_BUFFER_SIZE`.
-  - `String` helpers are Arduino-only compatibility APIs.
-- Error handling:
-  - Formatting failures continue returning `SystemChrono::Status` with static
-    messages only.
-
-## CMake and Component Plan
+Declare the dependency in the application component's `CMakeLists.txt`.
 
 ```cmake
 idf_component_register(
-  SRCS "src/SystemChrono.cpp"
-  INCLUDE_DIRS "include"
-  REQUIRES esp_timer
+  SRCS "main.cpp"
+  PRIV_REQUIRES SystemChrono
 )
-target_compile_definitions(${COMPONENT_LIB} PUBLIC SYSTEMCHRONO_PLATFORM_IDF=1)
 ```
 
-```yaml
-version: "1.2.0"
-description: "64-bit monotonic time helpers"
-targets:
-  - esp32s2
-  - esp32s3
-dependencies:
-  idf: ">=6.0.1"
+Use `REQUIRES` if a public header of your component exposes SystemChrono
+types. The SystemChrono component compiles `src/SystemChrono.cpp`, exports
+`include/`, requires `esp_timer` and publishes `SYSTEMCHRONO_PLATFORM_IDF=1`.
+The SDK's `ESP_PLATFORM` definition selects the clock implementation.
+
+```cpp
+#include <stdio.h>
+#include "SystemChrono/SystemChrono.h"
+
+extern "C" void app_main(void) {
+  char text[SystemChrono::TIME_FORMAT_BUFFER_SIZE];
+  const auto status = SystemChrono::formatNowTo(text, sizeof(text));
+  if (status.ok()) {
+    puts(text);
+  } else {
+    puts(status.msg);
+  }
+}
 ```
 
-Keep PlatformIO Arduino builds separate. `Version.h` is tracked and generated
-deterministically from `library.json` with `python scripts/generate_version.py
-sync`; CI runs the read-only `check`.
+The clock reads `esp_timer_get_time()` directly. Timers, elapsed helpers,
+`Stopwatch` and caller-buffer formatters use the same API as Arduino.
+The `String` wrappers are Arduino-only. The application owns the console,
+FreeRTOS scheduling and synchronization of shared mutable objects.
 
-## Example Plan
+## Build and exercise the native CLI
 
-- IDF example:
-  - `examples/espidf_basic/main/main.cpp` is a native `app_main()` program.
-  - It uses FreeRTOS delays, nonblocking POSIX stdin, `esp_rom_delay_us`, and
-    fixed C buffers directly.
-  - It does not include Arduino sources and does not use a `Serial`/`millis`/
-    `delay` compatibility facade.
-  - The command names mirror the Arduino CLI: help/version/info/status/config,
-    time/uptime/format/stamp/since/measure, and stopwatch controls.
-- Arduino example:
-  - Keep existing CLI example compiling.
-  - Confirm `formatTime()` and `formatNow()` remain available in Arduino mode.
+Activate ESP-IDF and run the following from the repository root. Choose the
+target matching your board. Changing the target reconfigures the example.
 
-## Test And Validation Plan
+```sh
+idf.py -C examples/espidf_basic set-target esp32s3 build
+idf.py -C examples/espidf_basic -p PORT flash monitor
+```
 
-- Host/unit:
-  - add a native test environment first; the current `platformio.ini` only
-    covers Arduino example builds.
-  - add a fake time source or controllable platform shim before relying on host
-    tests for timer-class behavior.
-  - Saturating add/sub/multiply edge cases through public timer operations.
-  - `formatTimeTo()` success, null buffer, short buffer, negative values, and
-    large hour counts.
-  - `Stopwatch` start/stop/resume/reset behavior with a fake time source if one
-    is added for tests.
-- IDF build:
-  - Component and example build for `esp32s2` and `esp32s3`.
-- Arduino build:
-  - Existing example builds for S2/S3.
-- Runtime:
-  - Verify `millis64()` monotonicity over repeated FreeRTOS delays.
+Replace `esp32s3` with `esp32s2` as needed and `PORT` with the device port.
+The console reads newline-terminated commands. The Arduino and native CLIs
+share the following command names.
 
-## ESP-IDF v6.0.1 Hazards
+| Purpose | Commands |
+| --- | --- |
+| Diagnostics | `help`, `version`, `info`, `status`, `config` |
+| Clock and intervals | `time`, `uptime`, `format`, `stamp`, `since`, `measure` |
+| Stopwatch | `start`, `stop`, `resume`, `reset`, `elapsed` |
 
-- `esp_timer_get_time()` returns `int64_t` microseconds; keep all public 64-bit
-  APIs signed and avoid truncation except where examples display values.
-- Do not include `<Arduino.h>` in headers used by pure IDF.
-- Do not use Arduino `String` in the IDF ABI.
-- FreeRTOS delays belong in examples or applications, not this timing library.
-- Avoid heap in formatting; `snprintf()` into caller buffers is acceptable.
+The native example uses `app_main()`, POSIX stdin, `printf` and a FreeRTOS
+delay between polls. Arduino uses `setup()`, `loop()` and `Serial`. The
+`measure` command times `esp_rom_delay_us(50)` on IDF and
+`delayMicroseconds(50)` on Arduino. Output labels and colors can differ.
+The native build defaults to compiler date and time and unknown Git fields.
+PlatformIO supplies project build metadata.
 
-## Validation
+## Verification
 
-Local checks passed on Windows.
+- `python scripts/check_idf_example_contract.py` checks the native API,
+  component dependencies, and help and dispatch names in both CLIs.
+- `python scripts/run_host_tests.py` exercises the native clock and fixed
+  buffers with a controlled ESP timer and no Arduino include path.
+- CI compiles the native example for both targets. For a device check, send
+  `time` repeatedly across several heartbeats and verify that the readings
+  never decrease. Run `stamp` followed by `since`, then confirm that
+  `stop` freezes the stopwatch and `resume` continues from that total.
 
-- `.\scripts\pio.cmd run -e cli_esp32s3 -e cli_esp32s2`
-- `python scripts/check_idf_example_contract.py`
-- `python scripts/generate_version.py check`
-- `git diff --check`
-
-CI builds `examples/espidf_basic` with ESP-IDF v6.0.1 for `esp32s2` and
-`esp32s3` on every branch push. It also runs the native example contract check
-and both Arduino CLI builds. Hardware monotonicity checks remain separate.
+See the [library guide](../README.md) for timer arithmetic, formatting and
+other platform contracts.

@@ -2,7 +2,8 @@
 """Synchronize release version files and expose build metadata via macros.
 
 Default behavior:
-- as a PlatformIO ``pre:`` extra script: sync generated headers if needed
+- as a PlatformIO ``pre:`` extra script: sync Version.h, idf_component.yml
+  and the Doxyfile project number if needed
 - as a PlatformIO ``post:`` extra script: add the build metadata defines (date,
   time, git commit and status) to the project-source environment only. The
   framework and libraries keep identical flags, so PlatformIO reuses their
@@ -11,17 +12,17 @@ Default behavior:
       extra_scripts = pre:scripts/generate_version.py, post:scripts/generate_version.py
   Without the ``post:`` entry, the ``pre:`` run falls back to the global
   environment, which works but recompiles the framework on every build.
-- when run standalone: sync generated headers if needed
+- when run standalone without arguments: sync version files if needed
 
 Standalone commands:
   sync
       Regenerate version files only if source metadata changed.
   check
-      Exit with code 1 when generated headers are out of date.
+      Exit with code 1 when any version file is out of date.
   bump patch|minor|major
-      Update library.json, then regenerate generated headers.
+      Update library.json, then synchronize version files.
   set X.Y.Z
-      Set an explicit semantic version, then regenerate generated headers.
+      Set an explicit semantic version, then synchronize version files.
 """
 
 from __future__ import annotations
@@ -154,6 +155,8 @@ def _get_git_info(project_root: Path) -> Tuple[str, str]:
             timeout=2,
             check=False,
         )
+        if status_result.returncode != 0:
+            return commit or "unknown", "unknown"
         git_status = "dirty" if status_result.stdout.strip() else "clean"
         return commit or "unknown", git_status
     except Exception:
@@ -178,13 +181,13 @@ def _post_phase_configured() -> bool:
     return False
 
 
-def _append_build_metadata_defines(target_env, namespace: str, project_root: Path) -> None:
+def _append_build_metadata_defines(target_env, project_root: Path) -> None:
     now = datetime.now()
     build_date = now.strftime("%Y-%m-%d")
     build_time = now.strftime("%H:%M:%S")
     build_timestamp = f"{build_date} {build_time}"
     git_commit, git_status = _get_git_info(project_root)
-    prefix = _macro_prefix(namespace)
+    prefix = _macro_prefix(_resolve_namespace_dir(project_root).name)
 
     target_env.Append(
         CPPDEFINES=[
@@ -350,6 +353,8 @@ def _sync_outputs(project_root: Path, check_only: bool, quiet: bool) -> bool:
 
 def _set_version(project_root: Path, new_version: str) -> str:
     _parse_semver(new_version)
+    # Validate the include layout before writing library.json.
+    _resolve_namespace_dir(project_root)
     library_json = project_root / "library.json"
     data = _load_library_json(library_json)
     data["version"] = new_version
@@ -369,8 +374,6 @@ def _usage() -> str:
 
 def main(args: List[str]) -> int:
     project_root = _find_project_root()
-    # Validate the include layout before any command writes library.json.
-    _resolve_namespace_dir(project_root)
 
     if not args:
         _sync_outputs(project_root, check_only=False, quiet=True)
@@ -410,9 +413,8 @@ if __name__ == "__main__":
 
 if ENV is not None:
     _root = _find_project_root()
-    _namespace = _resolve_namespace_dir(_root).name
     if PROJENV is not None:
-        _append_build_metadata_defines(PROJENV, _namespace, _root)
+        _append_build_metadata_defines(PROJENV, _root)
     else:
         result = main([])
         if result != 0:
@@ -424,4 +426,4 @@ if ENV is not None:
                 "rebuilds",
                 file=sys.stderr,
             )
-            _append_build_metadata_defines(ENV, _namespace, _root)
+            _append_build_metadata_defines(ENV, _root)

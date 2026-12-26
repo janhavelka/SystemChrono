@@ -1,4 +1,3 @@
-# GitHub Actions CI for ESP32 PlatformIO builds
 name: CI
 
 on:

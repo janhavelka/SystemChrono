@@ -7,10 +7,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-REQUIRED_COMPONENTS = ["SystemChrono", "esp_timer", "esp_rom", "freertos", "vfs"]
+REQUIRED_COMPONENTS = ["SystemChrono", "esp_rom", "freertos", "vfs"]
 REQUIRED_FILES = [
     "CMakeLists.txt",
     "idf_component.yml",
+    "examples/01_basic_bringup_cli/main.cpp",
     "examples/espidf_basic/CMakeLists.txt",
     "examples/espidf_basic/main/CMakeLists.txt",
     "examples/espidf_basic/main/main.cpp",
@@ -22,6 +23,8 @@ REQUIRED_NATIVE_TOKENS = [
     "::read",
     "vTaskDelay",
     "esp_rom_delay_us",
+    "SystemChrono::formatTimeTo(",
+    "SystemChrono::formatNowTo(",
 ]
 FORBIDDEN_IDF_TOKENS = [
     "Arduino.h",
@@ -29,6 +32,7 @@ FORBIDDEN_IDF_TOKENS = [
     "Serial",
     "millis()",
     "delay(",
+    "(void)SystemChrono::format",
     "#include \"examples/01_basic_bringup_cli/main.cpp\"",
 ]
 MANDATORY_COMMANDS = [
@@ -73,7 +77,11 @@ def main() -> int:
         require_token(idf_main, token, "ESP-IDF main")
     for token in FORBIDDEN_IDF_TOKENS:
         if token in idf_main:
-            fail(f"ESP-IDF main must not use Arduino compatibility token '{token}'")
+            fail(f"ESP-IDF main contains forbidden token '{token}'")
+
+    library = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    if not re.search(r"\bREQUIRES\s+esp_timer\b", library):
+        fail("SystemChrono component must require esp_timer")
 
     cmake = (ROOT / "examples" / "espidf_basic" / "main" / "CMakeLists.txt").read_text(
         encoding="utf-8", errors="replace"
@@ -82,11 +90,14 @@ def main() -> int:
         if re.search(rf"\b{re.escape(component)}\b", cmake) is None:
             fail(f"ESP-IDF CMake missing required component '{component}'")
 
-    for command in MANDATORY_COMMANDS:
-        if f'printHelpItem("{command}' not in idf_main:
-            fail(f"CLI missing help item '{command}'")
-        if f'strcmp(line, "{command}") == 0' not in idf_main:
-            fail(f"CLI missing dispatch '{command}'")
+    arduino_main = (ROOT / "examples/01_basic_bringup_cli/main.cpp").read_text(encoding="utf-8")
+    expected = sorted(MANDATORY_COMMANDS)
+    for label, source in (("Arduino", arduino_main), ("ESP-IDF", idf_main)):
+        help_items = re.findall(r'printHelpItem\("([^"]+)"', source)
+        dispatch = re.findall(r'strcmp\(line, "([^"]+)"\) == 0', source)
+        for kind, commands in (("help", help_items), ("dispatch", dispatch)):
+            if sorted(commands) != expected:
+                fail(f"{label} CLI {kind} expected {expected}, found {sorted(commands)}")
 
     manifest = (ROOT / "idf_component.yml").read_text(encoding="utf-8", errors="replace")
     for token in ("esp32s2", "esp32s3", 'idf: ">=6.0.1"'):

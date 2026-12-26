@@ -72,6 +72,14 @@ static void checkClock() {
 #endif
 
   char buf[TIME_FORMAT_BUFFER_SIZE];
+  assert(formatTimeTo(0, nullptr, sizeof(buf)).code == Err::INVALID_CONFIG);
+  assert(formatTimeTo(0, buf, 0).code == Err::INVALID_CONFIG);
+  assert(formatTimeTo(0, buf, sizeof(buf) - 1).code == Err::INVALID_CONFIG);
+  assert(buf[0] == '\0');
+  assert(formatTimeTo(-3723456789LL, buf, sizeof(buf)).ok());
+  assert(strcmp(buf, "-1:02:03.456") == 0);
+  assert(formatTimeTo(INT64_MIN, buf, sizeof(buf)).ok());
+  assert(strcmp(buf, "-2562047788:00:54.775") == 0);
   assert(formatTimeTo(36000000000LL, buf, sizeof(buf)).ok());
   assert(strcmp(buf, "10:00:00.000") == 0);
   assert(formatNowTo(buf, sizeof(buf)).ok());
@@ -178,6 +186,11 @@ static void checkArithmetic(int64_t unitUs) {
   const T& readOnly = t;
   checkOperands(t);
   checkOperands(readOnly);
+  // Verify saturation independently of the compound operators used by copies.
+  assert((t + INT64_MAX) == INT64_MAX / unitUs);
+  assert((t - INT64_MIN) == INT64_MAX / unitUs);
+  assert((t - INT64_MAX) == (nowUs - INT64_MAX) / unitUs);
+  assert((t + INT64_MIN) == (nowUs - INT64_MAX) / unitUs);
   const unsigned before = clockReads;
   const auto plus = t + 1;
   const auto minus = t - 1;

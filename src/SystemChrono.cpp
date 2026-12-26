@@ -348,15 +348,15 @@ ElapsedMicros64& ElapsedMicros64::operator+=(int64_t valUs) {
 }
 
 ElapsedMicros64 ElapsedMicros64::operator-(int64_t valUs) const {
-  ElapsedMicros64 r(*this);
-  r._us = saturatingAdd(r._us, valUs);
-  return r;
+  ElapsedMicros64 copy(*this);
+  copy -= valUs;
+  return copy;
 }
 
 ElapsedMicros64 ElapsedMicros64::operator+(int64_t valUs) const {
-  ElapsedMicros64 r(*this);
-  r._us = saturatingSub(r._us, valUs);
-  return r;
+  ElapsedMicros64 copy(*this);
+  copy += valUs;
+  return copy;
 }
 
 // ===========================================================================
@@ -400,15 +400,15 @@ ElapsedMillis64& ElapsedMillis64::operator+=(int64_t valMs) {
 }
 
 ElapsedMillis64 ElapsedMillis64::operator-(int64_t valMs) const {
-  ElapsedMillis64 r(*this);
-  r._us = saturatingAdd(r._us, millisToMicrosSaturated(valMs));
-  return r;
+  ElapsedMillis64 copy(*this);
+  copy -= valMs;
+  return copy;
 }
 
 ElapsedMillis64 ElapsedMillis64::operator+(int64_t valMs) const {
-  ElapsedMillis64 r(*this);
-  r._us = saturatingSub(r._us, millisToMicrosSaturated(valMs));
-  return r;
+  ElapsedMillis64 copy(*this);
+  copy += valMs;
+  return copy;
 }
 
 // ===========================================================================
@@ -452,15 +452,15 @@ ElapsedSeconds64& ElapsedSeconds64::operator+=(int64_t valS) {
 }
 
 ElapsedSeconds64 ElapsedSeconds64::operator-(int64_t valS) const {
-  ElapsedSeconds64 r(*this);
-  r._us = saturatingAdd(r._us, secondsToMicrosSaturated(valS));
-  return r;
+  ElapsedSeconds64 copy(*this);
+  copy -= valS;
+  return copy;
 }
 
 ElapsedSeconds64 ElapsedSeconds64::operator+(int64_t valS) const {
-  ElapsedSeconds64 r(*this);
-  r._us = saturatingSub(r._us, secondsToMicrosSaturated(valS));
-  return r;
+  ElapsedSeconds64 copy(*this);
+  copy += valS;
+  return copy;
 }
 
 }  // namespace SystemChrono

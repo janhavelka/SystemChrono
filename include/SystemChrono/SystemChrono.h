@@ -2,12 +2,9 @@
  * @file SystemChrono.h
  * @brief 64-bit monotonic time helpers for Arduino and ESP-IDF.
  *
- * Provides `micros64()`, `millis64()`, `seconds64()` with wrap-safe elapsed
- * calculations, human-readable formatting, and elapsed timer classes that
- * avoid the ~70 minute wrap of 32-bit timers.
- *
- * Uses `esp_timer_get_time()` on ESP32/ESP-IDF for true 64-bit monotonic time.
- * Falls back to wrap-tracked `micros()` on other Arduino platforms.
+ * ESP32 uses `esp_timer_get_time()`. Other Arduino platforms extend
+ * `micros()` by counting observed wraps. See micros64() for sampling and
+ * synchronization requirements.
  *
  * @note Public declarations live in this header. Implementation is in
  *       SystemChrono.cpp and must be compiled as part of the library/component.
@@ -94,29 +91,31 @@ int64_t secondsSince(int64_t startS);
 /**
  * @brief Minimum buffer size for time formatting functions.
  *
- * This size guarantees enough room for the longest supported
- * `[-]HHHHHHHHHHHHH:MM:SS.mmm` representation plus null terminator.
+ * Both buffer formatters require this capacity even for short values.
+ * It includes room for the sign and terminating null byte.
  */
 static constexpr size_t TIME_FORMAT_BUFFER_SIZE = 32U;
 
 /**
- * @brief Format microseconds as HH:MM:SS.mmm into caller-provided buffer.
- * @param microsSinceBoot Timestamp in microseconds.
+ * @brief Format signed microseconds as `[-]H:MM:SS.mmm` with unpadded hours.
+ * @param microsSinceBoot Timestamp or duration in microseconds.
  * @param out Output buffer for null-terminated formatted string.
  * @param outLen Size of output buffer in bytes.
  * @return OK on success.
- * @return INVALID_CONFIG if `out` is null, `outLen == 0`, or buffer too small.
+ * @return INVALID_CONFIG if `out` is null or `outLen < TIME_FORMAT_BUFFER_SIZE`.
+ * @return INTERNAL_ERROR if the platform formatter fails.
  *
- * @note Deterministic and allocation-free. Preferred for production firmware.
+ * @note Allocation-free. Drops sub-millisecond digits and keeps the sign.
  */
 Status formatTimeTo(int64_t microsSinceBoot, char* out, size_t outLen);
 
 /**
- * @brief Format current time as HH:MM:SS.mmm into caller-provided buffer.
+ * @brief Format the current micros64() reading as `H:MM:SS.mmm`.
  * @param out Output buffer for null-terminated formatted string.
  * @param outLen Size of output buffer in bytes.
  * @return OK on success.
- * @return INVALID_CONFIG if `out` is null, `outLen == 0`, or buffer too small.
+ * @return INVALID_CONFIG if `out` is null or `outLen < TIME_FORMAT_BUFFER_SIZE`.
+ * @return INTERNAL_ERROR if the platform formatter fails.
  *
  * @note Deterministic and allocation-free. Preferred for production firmware.
  */
@@ -124,9 +123,9 @@ Status formatNowTo(char* out, size_t outLen);
 
 #if defined(ARDUINO)
 /**
- * @brief Format microseconds as HH:MM:SS.mmm string.
+ * @brief Format signed microseconds as an Arduino String.
  * @param microsSinceBoot Timestamp in microseconds.
- * @return Formatted string (e.g., "01:23:45.678").
+ * @return Formatted string (e.g., "1:23:45.678"), or an empty string on failure.
  *
  * @note Returns String object (heap allocation possible).
  * @note For deterministic memory usage, prefer formatTimeTo().
@@ -135,8 +134,8 @@ Status formatNowTo(char* out, size_t outLen);
 String formatTime(int64_t microsSinceBoot);
 
 /**
- * @brief Format current time as HH:MM:SS.mmm string.
- * @return Formatted string of current time since boot.
+ * @brief Format current time as an Arduino String.
+ * @return Formatted time since boot, or an empty string on failure.
  * @note Returns String object (heap allocation possible).
  * @note For deterministic memory usage, prefer formatNowTo().
  */
