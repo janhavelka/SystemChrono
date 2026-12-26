@@ -1,9 +1,6 @@
 # Claude Code instructions
 
+Maintain all project instructions, including commit and pull request
+attribution, in [AGENTS.md](AGENTS.md).
+
 @AGENTS.md
-
-## Commit and pull request attribution
-
-Credit human contributors for their work. Omit AI co-author trailers, AI-generated
-signatures or sign-offs, generated-by footers, session links, and other AI
-attribution from commit messages and pull request titles and descriptions.

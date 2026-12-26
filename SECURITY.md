@@ -2,32 +2,29 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.1.x   | :white_check_mark: |
-| 1.0.x   | :white_check_mark: |
+| Version | Status |
+| --- | --- |
+| 1.2.0 | Current release |
+| 1.1.x | Supported |
+| 1.0.x | Supported |
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability within this library, please follow responsible disclosure:
-
-1. **Do NOT** open a public GitHub issue.
-2. Contact the maintainer via GitHub issues (for non-security bugs) or private message.
-3. Include:
-   - A description of the vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Any suggested fixes (optional)
+Report suspected vulnerabilities privately to the maintainer at
+[info@thymos.cz](mailto:info@thymos.cz). Keep vulnerability details out
+of public issues. Include the affected version, a description, steps to
+reproduce, potential impact and any suggested fixes.
 
 We will acknowledge receipt within 48 hours and aim to provide a fix or mitigation within 14 days for critical issues.
 
 ## Scope
 
-This library is designed for embedded systems. Security considerations include:
-- No dynamic memory allocation in steady state (reduces attack surface)
-- No network code (networking is out of scope)
-- No persistent storage (no NVS side effects)
-- Time functions are read-only (no system state modification)
+The library has no networking or persistent storage. It never sets the
+platform clock. On generic Arduino platforms, clock reads update an internal
+wrap tracker. Follow the guidance under **Other Arduino platforms** in the
+[README](README.md).
+The timing APIs and caller-buffer formatters use no heap allocation.
+Arduino `String` helpers may allocate.
 
 ## Security Best Practices for Users
 

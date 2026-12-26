@@ -1,10 +1,51 @@
 # AGENTS.md - Production Embedded Engineering Guidelines
 
-## Before starting work
+## CI and local verification
 
-Fetch the configured remote and compare the current branch with its upstream.
-If the branch is behind, fast-forward it when safe. If the histories diverge
-or local changes would be overwritten, preserve the work and report the conflict.
+- Work with CI in mind from the start: inspect the relevant workflows and checks
+  before implementation, reuse their commands, and keep changes compatible with
+  their platforms, pinned dependencies, generated files and test registration.
+- Run focused local checks for each change. Reserve remote CI dispatch and waiting
+  for major changes: substantial behavior/API changes, cross-module integration,
+  persistence/security changes, build/toolchain/dependency/workflow changes, and
+  release or major integration milestones. Judge impact, not just diff size.
+- Small documentation, comment, formatting and low-risk isolated edits need
+  appropriate local verification, not a CI run after every commit or push. Batch
+  related work before requesting CI; do not repeatedly dispatch unchanged suites.
+- For major changes, use existing CI and verify the exact final commit through
+  terminal results; dispatch it if needed. Fix confirmed failures without weakening
+  checks. Report checks not run, blocked or failed honestly; never claim an older
+  green run verifies a new commit. Honor required merge/release checks and existing
+  hooks; do not change workflow triggers or bypass checks to avoid CI.
+- Before tagging a release, check CI for every commit pushed for the release
+  and for the exact commit to tag. Fix each failure at its cause without
+  weakening checks, push the fix and tag only a commit whose complete CI run
+  passed. After pushing the tag, confirm its own CI run passes. If a run fails
+  before the release is published, fix it and move the unpublished tag to the
+  fixed commit. Report each failed run with its cause and fixing commit.
+
+## Git workflow
+
+- Before editing, fetch the configured remote and compare the current branch
+  with its upstream. If the branch is behind, fast-forward it when safe.
+  If the histories diverge or local changes would be overwritten, preserve
+  the work and report the conflict.
+- Keep the whole promptset on its existing branch. Do not create a branch or
+  worktree per prompt or agent unless the user asks.
+- Assume concurrent agents. Preserve unrelated changes; never stash, discard,
+  overwrite, or commit them. A dirty worktree alone is not a blocker.
+- After relevant checks pass, stage only your own files or hunks, then commit
+  and push each meaningful completed chunk, including multiple times within
+  one prompt and before finishing. No further permission is needed.
+- When using subagents, the lead owns Git mutations for their shared work.
+- Confirm upstream synchronization. Follow the CI and local verification policy
+  above; report conflicts or sync failures and never force-push to resolve them.
+
+## PlatformIO
+
+On Windows, use `.\scripts\pio.cmd <arguments>`; it selects the current user's
+VS Code-managed installation. Never install another PlatformIO Core; if the
+wrapper cannot find it, stop and report the missing installation.
 
 ## Role
 You are a professional embedded software engineer working on production-grade ESP32 systems.
@@ -35,7 +76,8 @@ src/                 - Implementation (.cpp files)
 examples/
   ├── 00_name/       - Example applications
   ├── 01_name/
-  └── common/        - Example-only helpers (Log.h, BoardPins.h)
+  ├── espidf_basic/  - Native ESP-IDF CLI
+  └── common/        - Example-only helpers (Log.h)
 platformio.ini       - Build environments (uses build_src_filter)
 library.json         - PlatformIO metadata
 README.md           - Full documentation
@@ -46,7 +88,7 @@ AGENTS.md           - This file
 **Rules:**
 - Public headers go in `include/<libname>/` - these define the API contract
 - Board-specific values (pins, etc.) NEVER in library code - only in `Config`
-- Examples demonstrate usage - they may use `examples/common/BoardPins.h`
+- Examples demonstrate usage and may share helpers in `examples/common/`
 - Keep structure boring and predictable - no clever layouts
 
 ---
@@ -76,7 +118,8 @@ void end();                        // Cleanup
 - Hardware resources (pins, buses, UARTs) passed via `Config` struct
 - No hardcoded pins or interfaces in library code
 - Libraries are board-agnostic by design
-- Examples may provide board-specific defaults in `examples/common/BoardPins.h`
+- Examples may define board-specific defaults under `examples/common/` if needed.
+  The SystemChrono examples require no pin mappings.
 
 ### 4. No Silent NVS / Storage Side Effects
 - Persistent storage is OPTIONAL and DISABLED by default.
@@ -188,6 +231,14 @@ struct Config {
 - **Output:** RMT peripheral preferred (DMA-based, CPU-free)
 - **API:** `set_pattern(Pattern)`, `tick()` advances animation
 - **Patterns:** Stored as const arrays, no dynamic allocation
+
+### Framework Boundary and Native IDF Examples
+- Core/public headers and `src/SystemChrono.cpp` must stay framework-neutral except for guarded platform time-source selection.
+- Arduino `String` helpers are Arduino-only compatibility APIs. Cross-framework code must use allocation-free `formatTimeTo()` and `formatNowTo()`.
+- The library owns no pins, buses, tasks, storage, delays, or console resources. Applications/examples own scheduling and output.
+- ESP-IDF examples must use native IDF APIs (`app_main`, `esp_timer` through the library, FreeRTOS delays, fixed C buffers or native console APIs). Do not use Arduino compatibility facades in IDF examples.
+- Preserve or document Arduino/IDF CLI parity. If the native IDF CLI intentionally differs from the Arduino CLI, list the difference in README and `docs/IDF_PORT.md`.
+- Update `scripts/check_idf_example_contract.py` whenever the IDF example changes.
 
 ---
 
@@ -332,7 +383,7 @@ git push origin main --tags
 
 **Single source of truth:** [library.json](library.json)
 
-**Automatic generation:** [scripts/generate_version.py](scripts/generate_version.py) creates `include/YourLibrary/Version.h` before each build.
+**Generation:** `python scripts/generate_version.py sync` writes `include/SystemChrono/Version.h`, `idf_component.yml` and the `Doxyfile` `PROJECT_NUMBER` from `library.json` deterministically (no timestamp, no Git data). `python scripts/generate_version.py check` is read-only and exits 1 on drift; CI runs it. `bump patch|minor|major` and `set X.Y.Z` update `library.json` and then sync. The PlatformIO `pre:` run syncs only when files differ, so builds never dirty tracked files; the `post:` run adds the `SYSTEMCHRONO_BUILD_*` / `SYSTEMCHRONO_GIT_*` compile definitions to project sources only, so the framework is not recompiled for new metadata.
 
 **Generated constants:**
 - `VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH` (uint16_t)
@@ -343,7 +394,9 @@ git push origin main --tags
 - `GIT_STATUS` (string) - "clean" or "dirty"
 - `VERSION_FULL` (string) - complete version with build info
 
-**Never edit Version.h manually** - it's regenerated on every build.
+Build constants fall back to `__DATE__`/`__TIME__` and `"unknown"` when the definitions are absent (ESP-IDF, host).
+
+**Never edit Version.h manually** - change `library.json`, run `sync`, commit the result and run `check`.
 
 ---
 

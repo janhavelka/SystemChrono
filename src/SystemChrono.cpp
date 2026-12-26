@@ -5,23 +5,21 @@
 
 #include "SystemChrono/SystemChrono.h"
 
-#include <limits>
+#include <stdint.h>
 #include <stdio.h>
 
-#if !defined(ARDUINO)
-  #error "SystemChrono: this library currently supports Arduino builds only."
-#endif
-
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ESP_PLATFORM)
   #include "esp_timer.h"
+#elif defined(ARDUINO) && defined(ARDUINO_ARCH_AVR)
+  #include <util/atomic.h>
 #endif
 
 namespace SystemChrono {
 
 namespace {
 
-static constexpr int64_t INT64_MIN_VALUE = (std::numeric_limits<int64_t>::min)();
-static constexpr int64_t INT64_MAX_VALUE = (std::numeric_limits<int64_t>::max)();
+static constexpr int64_t INT64_MIN_VALUE = INT64_MIN;
+static constexpr int64_t INT64_MAX_VALUE = INT64_MAX;
 
 static inline int64_t saturatingAdd(int64_t lhs, int64_t rhs) {
 #if defined(__GNUC__) || defined(__clang__)
@@ -122,7 +120,7 @@ static inline uint64_t absToUnsigned(int64_t value) {
 }
 
 static inline int32_t sizeToDetail(size_t value) {
-  static constexpr size_t DETAIL_MAX = static_cast<size_t>((std::numeric_limits<int32_t>::max)());
+  static constexpr size_t DETAIL_MAX = static_cast<size_t>(INT32_MAX);
   return static_cast<int32_t>(value > DETAIL_MAX ? DETAIL_MAX : value);
 }
 
@@ -133,24 +131,28 @@ static inline int32_t sizeToDetail(size_t value) {
 // ===========================================================================
 
 static inline int64_t micros64Impl() {
-#if defined(ARDUINO_ARCH_ESP32)
-  // ESP32: monotonic microseconds since boot
+#if defined(ESP_PLATFORM)
+  // ESP32/ESP-IDF: monotonic microseconds since boot.
   return static_cast<int64_t>(esp_timer_get_time());
 
 #elif defined(ARDUINO)
-  // Generic Arduino: extend (typically) 32-bit micros() to 64-bit via wrap tracking.
-  // Note: If micros() is already 64-bit on a given core, this still works.
+  // All readers share this tracker. Outside AVR, callers must serialize access.
   static uint32_t last = 0;
   static uint64_t high = 0;
+  uint64_t full = 0;
 
-  noInterrupts();
-  uint32_t now = static_cast<uint32_t>(micros());
-  if (now < last) {
-    high += (1ULL << 32);  // wrapped
+#if defined(ARDUINO_ARCH_AVR)
+  // avr-libc <util/atomic.h> restores the incoming SREG even if already masked.
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+#endif
+  {
+    const uint32_t now = static_cast<uint32_t>(micros());
+    if (now < last) {
+      high += (1ULL << 32);
+    }
+    last = now;
+    full = high | static_cast<uint64_t>(now);
   }
-  last = now;
-  uint64_t full = high | static_cast<uint64_t>(now);
-  interrupts();
 
   return static_cast<int64_t>(full);
 
@@ -234,6 +236,7 @@ Status formatNowTo(char* out, size_t outLen) {
   return formatTimeTo(micros64Impl(), out, outLen);
 }
 
+#if defined(ARDUINO)
 String formatTime(int64_t microsSinceBoot) {
   char buf[TIME_FORMAT_BUFFER_SIZE];
   const Status status = formatTimeTo(microsSinceBoot, buf, sizeof(buf));
@@ -246,6 +249,7 @@ String formatTime(int64_t microsSinceBoot) {
 String formatNow() {
   return formatTime(micros64Impl());
 }
+#endif
 
 // ===========================================================================
 // Stopwatch Implementation
@@ -344,15 +348,15 @@ ElapsedMicros64& ElapsedMicros64::operator+=(int64_t valUs) {
 }
 
 ElapsedMicros64 ElapsedMicros64::operator-(int64_t valUs) const {
-  ElapsedMicros64 r(*this);
-  r._us = saturatingAdd(r._us, valUs);
-  return r;
+  ElapsedMicros64 copy(*this);
+  copy -= valUs;
+  return copy;
 }
 
 ElapsedMicros64 ElapsedMicros64::operator+(int64_t valUs) const {
-  ElapsedMicros64 r(*this);
-  r._us = saturatingSub(r._us, valUs);
-  return r;
+  ElapsedMicros64 copy(*this);
+  copy += valUs;
+  return copy;
 }
 
 // ===========================================================================
@@ -396,15 +400,15 @@ ElapsedMillis64& ElapsedMillis64::operator+=(int64_t valMs) {
 }
 
 ElapsedMillis64 ElapsedMillis64::operator-(int64_t valMs) const {
-  ElapsedMillis64 r(*this);
-  r._us = saturatingAdd(r._us, millisToMicrosSaturated(valMs));
-  return r;
+  ElapsedMillis64 copy(*this);
+  copy -= valMs;
+  return copy;
 }
 
 ElapsedMillis64 ElapsedMillis64::operator+(int64_t valMs) const {
-  ElapsedMillis64 r(*this);
-  r._us = saturatingSub(r._us, millisToMicrosSaturated(valMs));
-  return r;
+  ElapsedMillis64 copy(*this);
+  copy += valMs;
+  return copy;
 }
 
 // ===========================================================================
@@ -448,15 +452,15 @@ ElapsedSeconds64& ElapsedSeconds64::operator+=(int64_t valS) {
 }
 
 ElapsedSeconds64 ElapsedSeconds64::operator-(int64_t valS) const {
-  ElapsedSeconds64 r(*this);
-  r._us = saturatingAdd(r._us, secondsToMicrosSaturated(valS));
-  return r;
+  ElapsedSeconds64 copy(*this);
+  copy -= valS;
+  return copy;
 }
 
 ElapsedSeconds64 ElapsedSeconds64::operator+(int64_t valS) const {
-  ElapsedSeconds64 r(*this);
-  r._us = saturatingSub(r._us, secondsToMicrosSaturated(valS));
-  return r;
+  ElapsedSeconds64 copy(*this);
+  copy += valS;
+  return copy;
 }
 
 }  // namespace SystemChrono

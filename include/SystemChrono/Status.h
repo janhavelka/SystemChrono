@@ -43,10 +43,10 @@ enum class Err : uint16_t {
  *
  * Example:
  * @code
- * Status st = lib.begin(config);
+ * char buffer[SystemChrono::TIME_FORMAT_BUFFER_SIZE];
+ * const auto st = SystemChrono::formatNowTo(buffer, sizeof(buffer));
  * if (!st.ok()) {
- *   Serial.printf("Error: %s (code=%d, detail=%ld)\n",
- *                 st.msg, (int)st.code, (long)st.detail);
+ *   // The application can inspect st.code, st.detail and st.msg.
  * }
  * @endcode
  */
